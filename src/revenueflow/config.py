@@ -1,4 +1,3 @@
-
 """Central configuration for RevenueFlow."""
 
 from __future__ import annotations
@@ -9,10 +8,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-DEFAULT_SOURCE_URL = (
-    "https://archive.ics.uci.edu/static/public/502/"
-    "online+retail+ii.zip"
-)
+DEFAULT_SOURCE_URL = "https://archive.ics.uci.edu/static/public/502/online+retail+ii.zip"
 
 
 @dataclass(frozen=True)
@@ -44,9 +40,7 @@ def get_database_url() -> str:
     env_path = PROJECT_ROOT / ".env"
 
     if env_path.is_file():
-        for line in env_path.read_text(
-            encoding="utf-8-sig"
-        ).splitlines():
+        for line in env_path.read_text(encoding="utf-8-sig").splitlines():
             key, separator, value = line.partition("=")
 
             if separator and key.strip() == "DATABASE_URL":
@@ -56,8 +50,7 @@ def get_database_url() -> str:
                     return database_url
 
     raise RuntimeError(
-        "DATABASE_URL is not configured. "
-        "Set the environment variable or add it to .env."
+        "DATABASE_URL is not configured. Set the environment variable or add it to .env."
     )
 
 

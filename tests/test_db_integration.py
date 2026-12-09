@@ -1,6 +1,4 @@
-
 """PostgreSQL integration tests using an isolated test database."""
-
 
 import pytest
 
@@ -24,10 +22,7 @@ def database_url() -> str:
         dbname="revenueflow_test",
     )
 
-    assert (
-        conninfo_to_dict(test_url)["dbname"]
-        == "revenueflow_test"
-    )
+    assert conninfo_to_dict(test_url)["dbname"] == "revenueflow_test"
 
     return test_url
 

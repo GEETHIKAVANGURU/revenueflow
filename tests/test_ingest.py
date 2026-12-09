@@ -1,4 +1,3 @@
-﻿
 """Independent PostgreSQL ingestion integration test."""
 
 from dataclasses import replace
@@ -61,9 +60,7 @@ def test_ingestion_and_replay(tmp_path, monkeypatch):
         "source_row_number": 4,
     }
 
-    pd.DataFrame(
-        [first, second, other_day]
-    ).to_parquet(parquet_path, index=False)
+    pd.DataFrame([first, second, other_day]).to_parquet(parquet_path, index=False)
 
     checksum = ingestion.file_checksum(parquet_path)
 
@@ -127,8 +124,7 @@ def test_ingestion_and_replay(tmp_path, monkeypatch):
                 "raw.online_retail_lines",
             ):
                 cur.execute(
-                    f"DELETE FROM {table} "
-                    f"WHERE batch_id IN ({batch_filter})",
+                    f"DELETE FROM {table} WHERE batch_id IN ({batch_filter})",
                     params,
                 )
 
@@ -143,11 +139,8 @@ def test_ingestion_and_replay(tmp_path, monkeypatch):
             )
 
 
-
 @pytest.mark.integration
-def test_failed_ingestion_is_logged_and_rolled_back(
-    tmp_path, monkeypatch
-):
+def test_failed_ingestion_is_logged_and_rolled_back(tmp_path, monkeypatch):
     settings = get_settings()
 
     test_url = make_conninfo(

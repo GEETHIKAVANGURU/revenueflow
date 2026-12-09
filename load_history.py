@@ -1,4 +1,3 @@
-
 """Load every historical transaction date using RevenueFlow."""
 
 import argparse
@@ -56,7 +55,7 @@ def main():
     if total != 1067371 or len(days) != 604:
         raise RuntimeError("Source audit mismatch")
 
-    selected_days = days[:args.limit]
+    selected_days = days[: args.limit]
 
     for number, day in enumerate(selected_days, start=1):
         print(f"\n[{number}/{len(selected_days)}] Loading {day}")

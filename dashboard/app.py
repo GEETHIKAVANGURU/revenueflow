@@ -1,4 +1,3 @@
-
 """RevenueFlow — Retail Intelligence Dashboard."""
 
 import os
@@ -46,8 +45,7 @@ with st.sidebar:
     st.caption("Historical records, not live transactions")
 
     st.info(
-        "Revenue figures use provisional merchandise "
-        "classification and duplicate-exclusion rules."
+        "Revenue figures use provisional merchandise classification and duplicate-exclusion rules."
     )
 
 
@@ -55,9 +53,7 @@ def get_database_url():
     env_path = ROOT / ".env"
 
     if env_path.exists():
-        for line in env_path.read_text(
-            encoding="utf-8-sig"
-        ).splitlines():
+        for line in env_path.read_text(encoding="utf-8-sig").splitlines():
             key, separator, value = line.partition("=")
 
             if separator and key.strip() == "DATABASE_URL":
@@ -73,16 +69,16 @@ def query_database(sql, params=()):
     if not database_url:
         raise RuntimeError("DATABASE_URL is missing")
 
-    with psycopg.connect(
-        database_url,
-        connect_timeout=10,
-    ) as connection, connection.cursor() as cursor:
+    with (
+        psycopg.connect(
+            database_url,
+            connect_timeout=10,
+        ) as connection,
+        connection.cursor() as cursor,
+    ):
         cursor.execute(sql, params)
 
-        columns = [
-            column.name
-            for column in cursor.description
-        ]
+        columns = [column.name for column in cursor.description]
 
         return pd.DataFrame(
             cursor.fetchall(),
@@ -91,14 +87,9 @@ def query_database(sql, params=()):
 
 
 st.title("RevenueFlow")
-st.caption(
-    "Retail Intelligence | Data Engineering & Analytics"
-)
+st.caption("Retail Intelligence | Data Engineering & Analytics")
 
-st.markdown(
-    "Explore historical retail performance using "
-    "validated PostgreSQL and dbt models."
-)
+st.markdown("Explore historical retail performance using validated PostgreSQL and dbt models.")
 
 if st.button("Refresh data"):
     st.cache_data.clear()
@@ -150,9 +141,7 @@ try:
         st.warning("No transactions in this date range.")
         st.stop()
 
-    daily["invoice_date"] = pd.to_datetime(
-        daily["invoice_date"]
-    )
+    daily["invoice_date"] = pd.to_datetime(daily["invoice_date"])
 
     gross = daily["gross_sales"].sum()
     cancellations = daily["cancellations"].sum()
@@ -160,7 +149,6 @@ try:
 
     st.divider()
     st.subheader("Executive Overview")
-
 
     col1, col2, col3, col4 = st.columns(4)
 
@@ -189,28 +177,21 @@ try:
         )
 
     st.caption(
-        "Financial amounts are in source monetary units. "
-        "Revenue recognition rules are provisional."
+        "Financial amounts are in source monetary units. Revenue recognition rules are provisional."
     )
 
     st.divider()
     st.subheader("Revenue Performance")
 
     st.line_chart(
-        daily.set_index("invoice_date")[
-            ["gross_sales", "net_revenue"]
-        ],
+        daily.set_index("invoice_date")[["gross_sales", "net_revenue"]],
         x_label="Transaction date",
         y_label="Revenue",
     )
 
     monthly = (
-        daily.assign(
-            month=daily["invoice_date"].dt.to_period("M")
-        )
-        .groupby("month", as_index=False)[
-            ["gross_sales", "net_revenue"]
-        ]
+        daily.assign(month=daily["invoice_date"].dt.to_period("M"))
+        .groupby("month", as_index=False)[["gross_sales", "net_revenue"]]
         .sum()
     )
 
@@ -264,7 +245,6 @@ try:
             (start_date, end_date),
         )
 
-
         if not products.empty:
             products["product_label"] = (
                 products["stock_code"].astype(str)
@@ -312,7 +292,6 @@ try:
             st.info("No product revenue for this period.")
 
     with right:
-
         st.subheader("Revenue by Country")
         exclude_uk = st.checkbox(
             "Exclude UK to compare other countries",
@@ -335,16 +314,12 @@ try:
             (start_date, end_date),
         )
         if exclude_uk:
-            countries = countries[
-                countries["country"] != "United Kingdom"
-            ]
+            countries = countries[countries["country"] != "United Kingdom"]
 
         countries = countries.head(10)
         if not countries.empty:
             st.bar_chart(
-                countries.set_index("country")[
-                    "net_revenue"
-                ],
+                countries.set_index("country")["net_revenue"],
                 horizontal=True,
             )
 
@@ -437,26 +412,15 @@ try:
     )
 
     if not customers.empty:
-
-        purchasing_customers = customers[
-            customers["purchase_invoices"] > 0
-        ]
+        purchasing_customers = customers[customers["purchase_invoices"] > 0]
 
         customer_count = len(purchasing_customers)
 
-        repeat_customers = (
-            purchasing_customers["purchase_invoices"] >= 2
-        ).sum()
+        repeat_customers = (purchasing_customers["purchase_invoices"] >= 2).sum()
 
-        repeat_rate = (
-            repeat_customers / customer_count * 100
-            if customer_count > 0
-            else 0
-        )
+        repeat_rate = repeat_customers / customer_count * 100 if customer_count > 0 else 0
 
-        known_customer_revenue = (
-            customers["net_revenue"].sum()
-        )
+        known_customer_revenue = customers["net_revenue"].sum()
 
         c1, c2, c3 = st.columns(3)
 
@@ -482,15 +446,9 @@ try:
 
         st.subheader("Top 10 Customers by Net Revenue")
 
-        top_customers = (
-            customers.nlargest(10, "net_revenue")
-            .copy()
-        )
+        top_customers = customers.nlargest(10, "net_revenue").copy()
 
-        top_customers["customer_id"] = (
-            top_customers["customer_id"].astype(str)
-        )
-
+        top_customers["customer_id"] = top_customers["customer_id"].astype(str)
 
         customer_chart = (
             alt.Chart(top_customers)
@@ -525,11 +483,8 @@ try:
             width="stretch",
         )
 
-
     else:
-        st.info(
-            "No identifiable customers in this period."
-        )
+        st.info("No identifiable customers in this period.")
 
     st.divider()
     st.caption(
@@ -544,8 +499,5 @@ except Exception as error:
         "Check PostgreSQL, your .env configuration, "
         "and the dbt models."
     )
-    st.caption(
-        f"Error type: {type(error).__name__}. "
-        "Database credentials are not displayed."
-    )
+    st.caption(f"Error type: {type(error).__name__}. Database credentials are not displayed.")
     st.stop()

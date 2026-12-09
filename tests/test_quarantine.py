@@ -1,4 +1,3 @@
-
 """Verify rejected-record quarantine in the test database."""
 
 from dataclasses import replace
@@ -46,10 +45,8 @@ def test_invalid_row_is_quarantined(tmp_path, monkeypatch):
 
     rows = [
         base,
-        {**base, "Invoice": f"Q-{unique}-2",
-         "source_row_number": 3},
-        {**base, "Invoice": f"Q-{unique}-BAD",
-         "source_row_number": 1},
+        {**base, "Invoice": f"Q-{unique}-2", "source_row_number": 3},
+        {**base, "Invoice": f"Q-{unique}-BAD", "source_row_number": 1},
     ]
 
     pd.DataFrame(rows).to_parquet(path, index=False)
@@ -86,9 +83,7 @@ def test_invalid_row_is_quarantined(tmp_path, monkeypatch):
             assert len(batches) == 1
 
             batch_id, status, loaded, rejected = batches[0]
-            assert (status, loaded, rejected) == (
-                "succeeded", 2, 1
-            )
+            assert (status, loaded, rejected) == ("succeeded", 2, 1)
 
             cur.execute(
                 """
@@ -108,9 +103,7 @@ def test_invalid_row_is_quarantined(tmp_path, monkeypatch):
                     """,
                 (batch_id,),
             )
-            assert cur.fetchall() == [
-                ("invalid_source_lineage", 1)
-            ]
+            assert cur.fetchall() == [("invalid_source_lineage", 1)]
 
         # Replaying must not add more rows.
         assert ingestion.ingest_day(day) == 0
@@ -131,17 +124,14 @@ def test_invalid_row_is_quarantined(tmp_path, monkeypatch):
 
             for batch_id in ids:
                 cur.execute(
-                    "DELETE FROM ops.rejected_rows "
-                    "WHERE batch_id = %s",
+                    "DELETE FROM ops.rejected_rows WHERE batch_id = %s",
                     (batch_id,),
                 )
                 cur.execute(
-                    "DELETE FROM raw.online_retail_lines "
-                    "WHERE batch_id = %s",
+                    "DELETE FROM raw.online_retail_lines WHERE batch_id = %s",
                     (batch_id,),
                 )
                 cur.execute(
-                    "DELETE FROM ops.ingestion_batches "
-                    "WHERE batch_id = %s",
+                    "DELETE FROM ops.ingestion_batches WHERE batch_id = %s",
                     (batch_id,),
                 )

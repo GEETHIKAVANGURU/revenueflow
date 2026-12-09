@@ -1,4 +1,3 @@
-
 """Test RevenueFlow pipeline failure handling."""
 
 import subprocess
@@ -20,10 +19,7 @@ def test_pipeline_reports_dbt_failure(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(
         run_pipeline,
         "get_database_url",
-        lambda: (
-            "postgresql://revenueflow:"
-            "unit-test-only@localhost:5433/revenueflow"
-        ),
+        lambda: "postgresql://revenueflow:unit-test-only@localhost:5433/revenueflow",
     )
 
     monkeypatch.setattr(sys, "argv", ["run_pipeline.py"])

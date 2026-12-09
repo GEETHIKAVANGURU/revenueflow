@@ -1,4 +1,3 @@
-
 """RevenueFlow: transactional ingestion for one business day."""
 
 from __future__ import annotations
@@ -43,7 +42,6 @@ def _ingest_day_transactional(day: date) -> int:
     checksum = file_checksum(parquet_path)
 
     with psycopg.connect(settings.database_url) as conn, conn.cursor() as cur:
-
         # Prevent simultaneous loads of the same batch.
         cur.execute(
             "SELECT pg_advisory_xact_lock(hashtext(%s), hashtext(%s))",
@@ -106,7 +104,6 @@ def _ingest_day_transactional(day: date) -> int:
                 selected = frame.loc[dates.eq(day)]
 
                 for row in selected.to_dict("records"):
-
                     sheet = text_value(row["source_sheet"])
                     raw_number = row["source_row_number"]
 
@@ -116,10 +113,7 @@ def _ingest_day_transactional(day: date) -> int:
                         row_number = None
 
                     if not sheet or row_number is None or row_number < 2:
-                        payload = {
-                            key: text_value(row.get(key))
-                            for key in SOURCE_COLUMNS
-                        }
+                        payload = {key: text_value(row.get(key)) for key in SOURCE_COLUMNS}
                         payload["source_sheet"] = sheet
                         payload["source_row_number"] = text_value(raw_number)
 
@@ -134,10 +128,7 @@ def _ingest_day_transactional(day: date) -> int:
                         )
                         continue
 
-                    original = [
-                        text_value(row[column])
-                        for column in SOURCE_COLUMNS
-                    ]
+                    original = [text_value(row[column]) for column in SOURCE_COLUMNS]
 
                     row_hash = hashlib.sha256(
                         json.dumps(
@@ -158,7 +149,6 @@ def _ingest_day_transactional(day: date) -> int:
                     )
 
                     count += 1
-
 
         # Save rejected records in the same transaction.
         if rejected:
@@ -205,11 +195,7 @@ def ingest_day(day: date) -> int:
         source = settings.landing_dir / "online_retail_ii.parquet"
 
         try:
-            checksum = (
-                file_checksum(source)
-                if source.exists()
-                else "source-unavailable"
-            )
+            checksum = file_checksum(source) if source.exists() else "source-unavailable"
 
             with psycopg.connect(settings.database_url) as conn, conn.cursor() as cur:
                 cur.execute(
@@ -230,11 +216,11 @@ def ingest_day(day: date) -> int:
 
         except Exception:
             import logging
-            logging.getLogger(__name__).exception(
-                "Unable to record failed ingestion"
-            )
+
+            logging.getLogger(__name__).exception("Unable to record failed ingestion")
 
         raise
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
