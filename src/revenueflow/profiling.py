@@ -1,0 +1,157 @@
+"""Profile the landing data and write a Markdown report.
+
+These checks *discover* defects; they do not assume them. Each one answers a question that
+will drive a modeling decision later (for example: "how should returns affect revenue?").
+The numbers in the report must come from running this on the real file, never from memory.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime
+from typing import Any
+
+import pandas as pd
+
+from revenueflow.convert import LINEAGE_COLUMNS, SOURCE_COLUMNS
+
+PRODUCT_CODE_PATTERN = r"^\d{5}[A-Za-z]{0,2}$"  # e.g. 85123A; anything else needs a look
+
+
+def _to_number(s: pd.Series) -> pd.Series:
+    return pd.to_numeric(s, errors="coerce")
+
+
+def null_counts(df: pd.DataFrame) -> dict[str, int]:
+    return {c: int(df[c].isna().sum()) for c in SOURCE_COLUMNS}
+
+
+def invoice_prefixes(df: pd.DataFrame) -> dict[str, int]:
+    """Count invoice numbers by their non-digit prefix ('' means purely numeric)."""
+    prefix = df["Invoice"].fillna("<null>").str.extract(r"^(\D*)", expand=False)
+    return {str(k): int(v) for k, v in prefix.value_counts().items()}
+
+
+def numeric_profile(df: pd.DataFrame, column: str) -> dict[str, int]:
+    raw = df[column]
+    num = _to_number(raw)
+    return {
+        "unparseable": int((raw.notna() & num.isna()).sum()),
+        "negative": int((num < 0).sum()),
+        "zero": int((num == 0).sum()),
+        "positive": int((num > 0).sum()),
+    }
+
+
+def customer_id_profile(df: pd.DataFrame) -> dict[str, int]:
+    cid = df["Customer ID"]
+    return {
+        "missing_rows": int(cid.isna().sum()),
+        "distinct_customers": int(cid.nunique(dropna=True)),
+        # A trailing '.0' means the ID was stored as a float somewhere upstream.
+        "float_formatted": int(cid.str.fullmatch(r"\d+\.0", na=False).sum()),
+    }
+
+
+def stock_code_profile(df: pd.DataFrame, top_n: int = 15) -> dict[str, Any]:
+    codes = df["StockCode"]
+    nonstandard = codes[~codes.str.fullmatch(PRODUCT_CODE_PATTERN, na=False)]
+    return {
+        "distinct_codes": int(codes.nunique(dropna=True)),
+        "nonstandard_rows": int(len(nonstandard)),
+        "top_nonstandard": {
+            str(k): int(v)
+            for k, v in nonstandard.fillna("<null>").value_counts().head(top_n).items()
+        },
+    }
+
+
+def codes_with_multiple_descriptions(df: pd.DataFrame) -> int:
+    """Products whose name changed over time: a slowly changing dimension candidate."""
+    per_code = df.dropna(subset=["StockCode", "Description"]).groupby("StockCode")["Description"]
+    return int((per_code.nunique() > 1).sum())
+
+
+def duplicate_rows(df: pd.DataFrame) -> dict[str, int]:
+    """Exact duplicates on source columns, within and across sheets."""
+    dup_mask = df.duplicated(subset=list(SOURCE_COLUMNS), keep=False)
+    dups = df[dup_mask]
+    sheets_per_row = dups.groupby(list(SOURCE_COLUMNS), dropna=False)["source_sheet"].nunique()
+    return {
+        "rows_in_duplicate_groups": int(dup_mask.sum()),
+        "extra_copies": int(df.duplicated(subset=list(SOURCE_COLUMNS)).sum()),
+        "groups_spanning_sheets": int((sheets_per_row > 1).sum()),
+    }
+
+
+def date_profile(df: pd.DataFrame) -> dict[str, Any]:
+    raw = df["InvoiceDate"]
+    parsed = pd.to_datetime(raw, errors="coerce")
+    per_sheet = {
+        str(sheet): {"min": str(g.min()), "max": str(g.max())}
+        for sheet, g in parsed.groupby(df["source_sheet"])
+    }
+    return {
+        "unparseable": int((raw.notna() & parsed.isna()).sum()),
+        "min": str(parsed.min()),
+        "max": str(parsed.max()),
+        "per_sheet": per_sheet,
+    }
+
+
+def build_profile(df: pd.DataFrame) -> dict[str, Any]:
+    missing = [c for c in (*SOURCE_COLUMNS, *LINEAGE_COLUMNS) if c not in df.columns]
+    if missing:
+        raise ValueError(f"Landing data is missing columns: {missing}")
+    return {
+        "row_count": int(len(df)),
+        "rows_per_sheet": {str(k): int(v) for k, v in df["source_sheet"].value_counts().items()},
+        "null_counts": null_counts(df),
+        "invoice_prefixes": invoice_prefixes(df),
+        "quantity": numeric_profile(df, "Quantity"),
+        "price": numeric_profile(df, "Price"),
+        "customer_id": customer_id_profile(df),
+        "stock_codes": stock_code_profile(df),
+        "codes_with_multiple_descriptions": codes_with_multiple_descriptions(df),
+        "duplicates": duplicate_rows(df),
+        "invoice_date": date_profile(df),
+    }
+
+
+def _table(d: dict[str, Any]) -> str:
+    lines = ["| Key | Value |", "|---|---|"]
+    for k, v in d.items():
+        safe_k = re.sub(r"\|", r"\|", str(k))
+        lines.append(f"| `{safe_k}` | {v} |")
+    return "\n".join(lines)
+
+
+def render_markdown(profile: dict[str, Any], source_name: str) -> str:
+    generated = datetime.now(UTC).isoformat(timespec="seconds")
+    sections = [
+        "# Profiling report: Online Retail II landing data",
+        f"_Generated by `revenueflow profile` from `{source_name}` at {generated} UTC. "
+        "Do not edit numbers by hand; re-run the command._",
+        f"**Total rows:** {profile['row_count']}",
+        "## Rows per sheet\n" + _table(profile["rows_per_sheet"]),
+        "## Null counts\n" + _table(profile["null_counts"]),
+        "## Invoice number prefixes\n" + _table(profile["invoice_prefixes"]),
+        "## Quantity\n" + _table(profile["quantity"]),
+        "## Price\n" + _table(profile["price"]),
+        "## Customer ID\n" + _table(profile["customer_id"]),
+        "## Stock codes\n"
+        + _table({k: v for k, v in profile["stock_codes"].items() if k != "top_nonstandard"})
+        + "\n\n**Most common non-standard codes**\n\n"
+        + _table(profile["stock_codes"]["top_nonstandard"]),
+        f"## Stock codes with more than one description\n"
+        f"{profile['codes_with_multiple_descriptions']}",
+        "## Exact duplicates\n" + _table(profile["duplicates"]),
+        "## Invoice dates\n"
+        + _table({k: v for k, v in profile["invoice_date"].items() if k != "per_sheet"})
+        + "\n\n**Per sheet**\n\n"
+        + _table(profile["invoice_date"]["per_sheet"]),
+        "## Findings and modeling decisions (write this yourself)\n"
+        "For each anomaly above: what is it in business terms, how many rows, and what will "
+        "staging do with it (keep, flag, exclude, or fix)?",
+    ]
+    return "\n\n".join(sections) + "\n"

@@ -1,0 +1,9 @@
+
+version: 2
+
+sources:
+  - name: retail_raw
+    schema: raw
+    tables:
+      - name: online_retail_lines
+        description: "Original retail transactions loaded by Python"

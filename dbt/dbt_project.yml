@@ -1,0 +1,12 @@
+
+name: revenueflow
+version: '1.0.0'
+config-version: 2
+
+profile: revenueflow
+
+model-paths: ["models"]
+
+models:
+  revenueflow:
+    +materialized: view
