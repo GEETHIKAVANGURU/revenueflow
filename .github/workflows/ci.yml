@@ -39,5 +39,15 @@ jobs:
         run: pytest -m "not integration" -rs
       - name: Initialise database
         run: revenueflow db-init
+      - name: Initialise integration test database
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+
+          with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+              conn.execute("CREATE DATABASE revenueflow_test")
+          PY
+          DATABASE_URL="${DATABASE_URL%/*}/revenueflow_test" revenueflow db-init
       - name: Integration tests
         run: pytest -m integration -rs
