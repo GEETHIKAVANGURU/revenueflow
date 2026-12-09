@@ -30,6 +30,7 @@ Simply calculating revenue by summing transaction values can produce misleading 
 \---
 
 ## 2\. Technology Stack
+**[Read the RevenueFlow Engineering Case Study](docs/case-study.md)**
 
 |Component|Technology|
 |-|-|
