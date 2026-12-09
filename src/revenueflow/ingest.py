@@ -10,9 +10,10 @@ from datetime import date
 from pathlib import Path
 
 import pandas as pd
-import pyarrow.parquet as pq
 import psycopg
+import pyarrow.parquet as pq
 from psycopg.types.json import Jsonb
+
 from revenueflow.config import get_settings
 from revenueflow.convert import SOURCE_COLUMNS
 
@@ -41,18 +42,17 @@ def _ingest_day_transactional(day: date) -> int:
     source_name = "online_retail_ii"
     checksum = file_checksum(parquet_path)
 
-    with psycopg.connect(settings.database_url) as conn:
-        with conn.cursor() as cur:
+    with psycopg.connect(settings.database_url) as conn, conn.cursor() as cur:
 
-            # Prevent simultaneous loads of the same batch.
-            cur.execute(
-                "SELECT pg_advisory_xact_lock(hashtext(%s), hashtext(%s))",
-                (source_name, f"{day}:{checksum}"),
-            )
+        # Prevent simultaneous loads of the same batch.
+        cur.execute(
+            "SELECT pg_advisory_xact_lock(hashtext(%s), hashtext(%s))",
+            (source_name, f"{day}:{checksum}"),
+        )
 
-            # Has this exact source and date already succeeded?
-            cur.execute(
-                """
+        # Has this exact source and date already succeeded?
+        cur.execute(
+            """
                 SELECT batch_id
                 FROM ops.ingestion_batches
                 WHERE source_name = %s
@@ -60,29 +60,29 @@ def _ingest_day_transactional(day: date) -> int:
                   AND file_sha256 = %s
                   AND status = 'succeeded'
                 """,
-                (source_name, day, checksum),
-            )
+            (source_name, day, checksum),
+        )
 
-            existing = cur.fetchone()
-            if existing:
-                print(f"Already loaded batch {existing[0]}. 0 new rows.")
-                return 0
+        existing = cur.fetchone()
+        if existing:
+            print(f"Already loaded batch {existing[0]}. 0 new rows.")
+            return 0
 
-            cur.execute(
-                """
+        cur.execute(
+            """
                 INSERT INTO ops.ingestion_batches
                     (source_name, partition_date, file_sha256, status)
                 VALUES (%s, %s, %s, 'running')
                 RETURNING batch_id
                 """,
-                (source_name, day, checksum),
-            )
-            batch_id = cur.fetchone()[0]
+            (source_name, day, checksum),
+        )
+        batch_id = cur.fetchone()[0]
 
-            count = 0
-            rejected = []
+        count = 0
+        rejected = []
 
-            copy_sql = """
+        copy_sql = """
                 COPY raw.online_retail_lines (
                     batch_id, source_sheet, source_row_number,
                     invoice, stock_code, description, quantity,
@@ -91,79 +91,79 @@ def _ingest_day_transactional(day: date) -> int:
                 ) FROM STDIN
             """
 
-            parquet = pq.ParquetFile(parquet_path)
+        parquet = pq.ParquetFile(parquet_path)
 
-            with cur.copy(copy_sql) as writer:
-                for batch in parquet.iter_batches(batch_size=10000):
-                    frame = batch.to_pandas()
+        with cur.copy(copy_sql) as writer:
+            for batch in parquet.iter_batches(batch_size=10000):
+                frame = batch.to_pandas()
 
-                    dates = pd.to_datetime(
-                        frame["InvoiceDate"],
-                        format="mixed",
-                        errors="raise",
-                    ).dt.date
+                dates = pd.to_datetime(
+                    frame["InvoiceDate"],
+                    format="mixed",
+                    errors="raise",
+                ).dt.date
 
-                    selected = frame.loc[dates.eq(day)]
+                selected = frame.loc[dates.eq(day)]
 
-                    for row in selected.to_dict("records"):
+                for row in selected.to_dict("records"):
 
-                        sheet = text_value(row["source_sheet"])
-                        raw_number = row["source_row_number"]
+                    sheet = text_value(row["source_sheet"])
+                    raw_number = row["source_row_number"]
 
-                        try:
-                            row_number = int(raw_number)
-                        except (TypeError, ValueError, OverflowError):
-                            row_number = None
+                    try:
+                        row_number = int(raw_number)
+                    except (TypeError, ValueError, OverflowError):
+                        row_number = None
 
-                        if not sheet or row_number is None or row_number < 2:
-                            payload = {
-                                key: text_value(row.get(key))
-                                for key in SOURCE_COLUMNS
-                            }
-                            payload["source_sheet"] = sheet
-                            payload["source_row_number"] = text_value(raw_number)
+                    if not sheet or row_number is None or row_number < 2:
+                        payload = {
+                            key: text_value(row.get(key))
+                            for key in SOURCE_COLUMNS
+                        }
+                        payload["source_sheet"] = sheet
+                        payload["source_row_number"] = text_value(raw_number)
 
-                            rejected.append(
-                                (
-                                    batch_id,
-                                    sheet,
-                                    row_number,
-                                    "invalid_source_lineage",
-                                    Jsonb(payload),
-                                )
-                            )
-                            continue
-
-                        original = [
-                            text_value(row[column])
-                            for column in SOURCE_COLUMNS
-                        ]
-
-                        row_hash = hashlib.sha256(
-                            json.dumps(
-                                original,
-                                ensure_ascii=False,
-                                separators=(",", ":"),
-                            ).encode("utf-8")
-                        ).hexdigest()
-
-                        writer.write_row(
+                        rejected.append(
                             (
                                 batch_id,
                                 sheet,
                                 row_number,
-                                *original,
-                                row_hash,
+                                "invalid_source_lineage",
+                                Jsonb(payload),
                             )
                         )
+                        continue
 
-                        count += 1
+                    original = [
+                        text_value(row[column])
+                        for column in SOURCE_COLUMNS
+                    ]
+
+                    row_hash = hashlib.sha256(
+                        json.dumps(
+                            original,
+                            ensure_ascii=False,
+                            separators=(",", ":"),
+                        ).encode("utf-8")
+                    ).hexdigest()
+
+                    writer.write_row(
+                        (
+                            batch_id,
+                            sheet,
+                            row_number,
+                            *original,
+                            row_hash,
+                        )
+                    )
+
+                    count += 1
 
 
-            # Save rejected records in the same transaction.
-            if rejected:
-                cur.executemany(
-                    """
+        # Save rejected records in the same transaction.
+        if rejected:
+            cur.executemany(
+                """
                     INSERT INTO ops.rejected_rows (
                         batch_id,
                         source_sheet,
@@ -173,14 +173,14 @@ def _ingest_day_transactional(day: date) -> int:
                     )
                     VALUES (%s, %s, %s, %s, %s)
                     """,
-                    rejected,
-                )
+                rejected,
+            )
 
-            if count == 0 and not rejected:
-                raise ValueError(f"No records found for {day}")
+        if count == 0 and not rejected:
+            raise ValueError(f"No records found for {day}")
 
-            cur.execute(
-                """
+        cur.execute(
+            """
                 UPDATE ops.ingestion_batches
                 SET status = 'succeeded',
                     row_count = %s,
@@ -188,8 +188,8 @@ def _ingest_day_transactional(day: date) -> int:
                     finished_at = NOW()
                 WHERE batch_id = %s
                 """,
-                (count, len(rejected), batch_id),
-            )
+            (count, len(rejected), batch_id),
+        )
 
     print(f"Successfully loaded {count} rows for {day}.")
     return count
@@ -211,23 +211,22 @@ def ingest_day(day: date) -> int:
                 else "source-unavailable"
             )
 
-            with psycopg.connect(settings.database_url) as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """
+            with psycopg.connect(settings.database_url) as conn, conn.cursor() as cur:
+                cur.execute(
+                    """
                         INSERT INTO ops.ingestion_batches
                             (source_name, partition_date,
                              file_sha256, status,
                              error_message, finished_at)
                         VALUES (%s, %s, %s, 'failed', %s, NOW())
                         """,
-                        (
-                            "online_retail_ii",
-                            day,
-                            checksum,
-                            type(error).__name__,
-                        ),
-                    )
+                    (
+                        "online_retail_ii",
+                        day,
+                        checksum,
+                        type(error).__name__,
+                    ),
+                )
 
         except Exception:
             import logging

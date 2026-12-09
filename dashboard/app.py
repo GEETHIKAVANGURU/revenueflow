@@ -9,7 +9,6 @@ import pandas as pd
 import psycopg
 import streamlit as st
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 st.set_page_config(
@@ -77,19 +76,18 @@ def query_database(sql, params=()):
     with psycopg.connect(
         database_url,
         connect_timeout=10,
-    ) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(sql, params)
+    ) as connection, connection.cursor() as cursor:
+        cursor.execute(sql, params)
 
-            columns = [
-                column.name
-                for column in cursor.description
-            ]
+        columns = [
+            column.name
+            for column in cursor.description
+        ]
 
-            return pd.DataFrame(
-                cursor.fetchall(),
-                columns=columns,
-            )
+        return pd.DataFrame(
+            cursor.fetchall(),
+            columns=columns,
+        )
 
 
 st.title("RevenueFlow")
@@ -166,33 +164,29 @@ try:
 
     col1, col2, col3, col4 = st.columns(4)
 
-    with col1:
-        with st.container(border=True):
-            st.metric(
-                "Net Merchandise Revenue",
-                f"{net:,.2f}",
-            )
+    with col1, st.container(border=True):
+        st.metric(
+            "Net Merchandise Revenue",
+            f"{net:,.2f}",
+        )
 
-    with col2:
-        with st.container(border=True):
-            st.metric(
-                "Gross Merchandise Sales",
-                f"{gross:,.2f}",
-            )
+    with col2, st.container(border=True):
+        st.metric(
+            "Gross Merchandise Sales",
+            f"{gross:,.2f}",
+        )
 
-    with col3:
-        with st.container(border=True):
-            st.metric(
-                "Cancellations",
-                f"{cancellations:,.2f}",
-            )
+    with col3, st.container(border=True):
+        st.metric(
+            "Cancellations",
+            f"{cancellations:,.2f}",
+        )
 
-    with col4:
-        with st.container(border=True):
-            st.metric(
-                "Reporting Days",
-                f"{len(daily):,}",
-            )
+    with col4, st.container(border=True):
+        st.metric(
+            "Reporting Days",
+            f"{len(daily):,}",
+        )
 
     st.caption(
         "Financial amounts are in source monetary units. "

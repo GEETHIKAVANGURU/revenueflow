@@ -70,80 +70,78 @@ def test_invalid_row_is_quarantined(tmp_path, monkeypatch):
     try:
         assert ingestion.ingest_day(day) == 2
 
-        with psycopg.connect(test_url) as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
+        with psycopg.connect(test_url) as conn, conn.cursor() as cur:
+            cur.execute(
+                """
                     SELECT batch_id, status,
                            row_count, rejected_count
                     FROM ops.ingestion_batches
                     WHERE partition_date = %s
                       AND file_sha256 = %s
                     """,
-                    params,
-                )
+                params,
+            )
 
-                batches = cur.fetchall()
-                assert len(batches) == 1
+            batches = cur.fetchall()
+            assert len(batches) == 1
 
-                batch_id, status, loaded, rejected = batches[0]
-                assert (status, loaded, rejected) == (
-                    "succeeded", 2, 1
-                )
+            batch_id, status, loaded, rejected = batches[0]
+            assert (status, loaded, rejected) == (
+                "succeeded", 2, 1
+            )
 
-                cur.execute(
-                    """
+            cur.execute(
+                """
                     SELECT COUNT(*)
                     FROM raw.online_retail_lines
                     WHERE batch_id = %s
                     """,
-                    (batch_id,),
-                )
-                assert cur.fetchone()[0] == 2
+                (batch_id,),
+            )
+            assert cur.fetchone()[0] == 2
 
-                cur.execute(
-                    """
+            cur.execute(
+                """
                     SELECT reason, source_row_number
                     FROM ops.rejected_rows
                     WHERE batch_id = %s
                     """,
-                    (batch_id,),
-                )
-                assert cur.fetchall() == [
-                    ("invalid_source_lineage", 1)
-                ]
+                (batch_id,),
+            )
+            assert cur.fetchall() == [
+                ("invalid_source_lineage", 1)
+            ]
 
         # Replaying must not add more rows.
         assert ingestion.ingest_day(day) == 0
 
     finally:
         # Remove only this synthetic test batch.
-        with psycopg.connect(test_url) as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
+        with psycopg.connect(test_url) as conn, conn.cursor() as cur:
+            cur.execute(
+                """
                     SELECT batch_id
                     FROM ops.ingestion_batches
                     WHERE partition_date = %s
                       AND file_sha256 = %s
                     """,
-                    params,
-                )
-                ids = [row[0] for row in cur.fetchall()]
+                params,
+            )
+            ids = [row[0] for row in cur.fetchall()]
 
-                for batch_id in ids:
-                    cur.execute(
-                        "DELETE FROM ops.rejected_rows "
-                        "WHERE batch_id = %s",
-                        (batch_id,),
-                    )
-                    cur.execute(
-                        "DELETE FROM raw.online_retail_lines "
-                        "WHERE batch_id = %s",
-                        (batch_id,),
-                    )
-                    cur.execute(
-                        "DELETE FROM ops.ingestion_batches "
-                        "WHERE batch_id = %s",
-                        (batch_id,),
-                    )
+            for batch_id in ids:
+                cur.execute(
+                    "DELETE FROM ops.rejected_rows "
+                    "WHERE batch_id = %s",
+                    (batch_id,),
+                )
+                cur.execute(
+                    "DELETE FROM raw.online_retail_lines "
+                    "WHERE batch_id = %s",
+                    (batch_id,),
+                )
+                cur.execute(
+                    "DELETE FROM ops.ingestion_batches "
+                    "WHERE batch_id = %s",
+                    (batch_id,),
+                )

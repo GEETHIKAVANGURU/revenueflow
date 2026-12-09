@@ -81,10 +81,9 @@ def test_ingestion_and_replay(tmp_path, monkeypatch):
     params = ("online_retail_ii", day, checksum)
 
     def batch_state():
-        with psycopg.connect(test_url) as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
+        with psycopg.connect(test_url) as conn, conn.cursor() as cur:
+            cur.execute(
+                """
                     SELECT b.batch_id, b.row_count,
                            COUNT(r.batch_id)
                     FROM ops.ingestion_batches b
@@ -96,9 +95,9 @@ def test_ingestion_and_replay(tmp_path, monkeypatch):
                       AND b.status = 'succeeded'
                     GROUP BY b.batch_id, b.row_count
                     """,
-                    params,
-                )
-                return cur.fetchall()
+                params,
+            )
+            return cur.fetchall()
 
     try:
         # First load: exactly two matching transactions.
@@ -114,9 +113,8 @@ def test_ingestion_and_replay(tmp_path, monkeypatch):
 
     finally:
         # Clean up only this test's uniquely identified batch.
-        with psycopg.connect(test_url) as conn:
-            with conn.cursor() as cur:
-                batch_filter = """
+        with psycopg.connect(test_url) as conn, conn.cursor() as cur:
+            batch_filter = """
                     SELECT batch_id
                     FROM ops.ingestion_batches
                     WHERE source_name = %s
@@ -124,25 +122,25 @@ def test_ingestion_and_replay(tmp_path, monkeypatch):
                       AND file_sha256 = %s
                 """
 
-                for table in (
-                    "ops.rejected_rows",
-                    "raw.online_retail_lines",
-                ):
-                    cur.execute(
-                        f"DELETE FROM {table} "
-                        f"WHERE batch_id IN ({batch_filter})",
-                        params,
-                    )
-
+            for table in (
+                "ops.rejected_rows",
+                "raw.online_retail_lines",
+            ):
                 cur.execute(
-                    """
+                    f"DELETE FROM {table} "
+                    f"WHERE batch_id IN ({batch_filter})",
+                    params,
+                )
+
+            cur.execute(
+                """
                     DELETE FROM ops.ingestion_batches
                     WHERE source_name = %s
                       AND partition_date = %s
                       AND file_sha256 = %s
                     """,
-                    params,
-                )
+                params,
+            )
 
 
 
@@ -204,57 +202,55 @@ def test_failed_ingestion_is_logged_and_rolled_back(
         with pytest.raises(psycopg.errors.UniqueViolation):
             ingestion.ingest_day(day)
 
-        with psycopg.connect(test_url) as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
+        with psycopg.connect(test_url) as conn, conn.cursor() as cur:
+            cur.execute(
+                """
                     SELECT batch_id, status, error_message
                     FROM ops.ingestion_batches
                     WHERE source_name = %s
                       AND partition_date = %s
                       AND file_sha256 = %s
                     """,
-                    params,
-                )
-                batches = cur.fetchall()
+                params,
+            )
+            batches = cur.fetchall()
 
-                assert len(batches) == 1
-                assert batches[0][1] == "failed"
-                assert batches[0][2] == "UniqueViolation"
+            assert len(batches) == 1
+            assert batches[0][1] == "failed"
+            assert batches[0][2] == "UniqueViolation"
 
-                cur.execute(
-                    """
+            cur.execute(
+                """
                     SELECT COUNT(*)
                     FROM raw.online_retail_lines
                     WHERE batch_id = %s
                     """,
-                    (batches[0][0],),
-                )
-                assert cur.fetchone()[0] == 0
+                (batches[0][0],),
+            )
+            assert cur.fetchone()[0] == 0
 
     finally:
         # Remove only this test's records.
-        with psycopg.connect(test_url) as conn:
-            with conn.cursor() as cur:
-                for table in (
-                    "ops.rejected_rows",
-                    "raw.online_retail_lines",
-                ):
-                    cur.execute(
-                        f"DELETE FROM {table} WHERE batch_id IN ("
-                        "SELECT batch_id FROM ops.ingestion_batches "
-                        "WHERE source_name = %s "
-                        "AND partition_date = %s "
-                        "AND file_sha256 = %s)",
-                        params,
-                    )
-
+        with psycopg.connect(test_url) as conn, conn.cursor() as cur:
+            for table in (
+                "ops.rejected_rows",
+                "raw.online_retail_lines",
+            ):
                 cur.execute(
-                    """
+                    f"DELETE FROM {table} WHERE batch_id IN ("
+                    "SELECT batch_id FROM ops.ingestion_batches "
+                    "WHERE source_name = %s "
+                    "AND partition_date = %s "
+                    "AND file_sha256 = %s)",
+                    params,
+                )
+
+            cur.execute(
+                """
                     DELETE FROM ops.ingestion_batches
                     WHERE source_name = %s
                       AND partition_date = %s
                       AND file_sha256 = %s
                     """,
-                    params,
-                )
+                params,
+            )

@@ -10,10 +10,9 @@ import subprocess
 import sys
 import time
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
-
 
 ROOT = Path(__file__).resolve().parent
 
@@ -52,7 +51,7 @@ def record_event(
     event = {
         "run_id": run_id,
         "timestamp_utc": datetime.now(
-            timezone.utc
+            UTC
         ).isoformat(timespec="seconds"),
         "status": status,
         "step": step,

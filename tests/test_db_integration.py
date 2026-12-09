@@ -1,7 +1,6 @@
 
 """PostgreSQL integration tests using an isolated test database."""
 
-import os
 
 import pytest
 
@@ -9,7 +8,7 @@ pytestmark = pytest.mark.integration
 
 psycopg = pytest.importorskip("psycopg")
 
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from psycopg.conninfo import conninfo_to_dict, make_conninfo  # noqa: E402
 
 
 @pytest.fixture
@@ -44,10 +43,9 @@ def test_db_init_is_idempotent(database_url: str):
 
 
 def existing_dbt_schemas(database_url: str) -> set[str]:
-    with psycopg.connect(database_url) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+    with psycopg.connect(database_url) as conn, conn.cursor() as cur:
+        cur.execute(
+            """
                 SELECT schema_name
                 FROM information_schema.schemata
                 WHERE schema_name IN (
@@ -56,9 +54,9 @@ def existing_dbt_schemas(database_url: str) -> set[str]:
                     'marts'
                 )
                 """
-            )
+        )
 
-            return {row[0] for row in cur.fetchall()}
+        return {row[0] for row in cur.fetchall()}
 
 
 def test_python_does_not_create_dbt_owned_schemas(
