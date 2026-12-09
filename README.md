@@ -191,35 +191,19 @@ They are excluded from merchandise-only metrics under the provisional reporting 
 
 
 
-\### Dashboard Preview
+### Dashboard Preview
 
+**Executive Overview**
 
+![RevenueFlow Executive Overview](docs/Images/executive-overview.png)
 
-\*\*Executive Overview\*\*
+**Revenue Analytics**
 
+![RevenueFlow Revenue Analytics](docs/Images/revenue-analytics.png)
 
+**Data Trust and Quality**
 
-!\[RevenueFlow Executive Overview](docs/Images/executive-overview.png)
-
-
-
-\*\*Revenue Analytics\*\*
-
-
-
-!\[RevenueFlow Revenue Analytics](docs/Images/revenue-analytics.png)
-
-
-
-\*\*Data Trust and Quality\*\*
-
-
-
-!\[RevenueFlow Data Quality](docs/Images/data-quality.png)
-
-
-
-
+![RevenueFlow Data Quality](docs/Images/data-quality.png)
 
 RevenueFlow includes a Streamlit dashboard for exploring historical retail performance.
 
